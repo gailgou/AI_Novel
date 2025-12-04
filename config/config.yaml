@@ -1,0 +1,19 @@
+# API配置
+api:
+  doubao:
+    key: "bcaa37ca-3031-4869-a22c-8f57cd429651"
+    base_url: "https://ark.cn-beijing.volces.com/api/v3"
+    
+  deepseek:
+    key: "sk-ad02fdb23b194704990362179eb6ec69"
+    base_url: "https://api.deepseek.com/v1"
+    model: "deepseek-chat"
+
+# 数据存储配置
+data:
+  directory: "data"
+  
+# 默认设置
+defaults:
+  model: "doubao"  # 可选: doubao, deepseek
+  chapter_length: 2000  # 预计章节字数
