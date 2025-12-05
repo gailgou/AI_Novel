@@ -11,9 +11,8 @@ from typing import Optional, List
 # 添加项目根目录到Python路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.utils import Config
+from src.utils import Config, Outline
 from src.core import NovelManager
-from src.utils import Outline
 
 
 class AutoGenerateApp:
@@ -515,15 +514,22 @@ class AutoGenerateApp:
             # 创建小说
             self.manager.create_novel(novel_name, author, genre)
             
+            # 解析大纲
+            outline = Outline.parse_from_response(self.generated_data['outline'], novel_name)
+            
             # 设置大纲
-            self.manager.set_outline(self.generated_data['outline'])
+            self.manager.set_outline(outline)
             
             # 保存小说
             self.manager.save_current_novel()
             
-            self.show_info("保存成功", f"小说《{novel_name}》已成功保存！\n\n" 
-                          f"作者：{author}\n" 
-                          f"题材：{genre or '未分类'}\n\n" 
+            # 保存大纲为文档
+            self.save_outline_document(novel_name)
+            
+            self.show_info("保存成功", f"小说《{novel_name}》已成功保存！\n\n" \
+                          f"作者：{author}\n" \
+                          f"题材：{genre or '未分类'}\n\n" \
+                          f"大纲已保存为文档文件！\n\n" \
                           f"接下来可以继续编写章节内容。")
             
             # 询问是否继续生成
@@ -535,6 +541,87 @@ class AutoGenerateApp:
                 import run_desktop_app
         except Exception as e:
             self.show_error("保存失败", f"保存过程中发生错误：{str(e)}")
+    
+    def save_outline_document(self, novel_name):
+        """将大纲保存为txt或doc文档"""
+        import os
+        
+        # 默认文件名
+        default_filename = f"{novel_name}_大纲"
+        
+        # 获取项目的data文件夹路径
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        data_folder = os.path.join(project_root, 'data')
+        
+        # 确保data文件夹存在
+        os.makedirs(data_folder, exist_ok=True)
+        
+        # 自动保存为Word文档和文本文件到data文件夹
+        docx_file_path = os.path.join(data_folder, f"{default_filename}.docx")
+        txt_file_path = os.path.join(data_folder, f"{default_filename}.txt")
+        
+        outline_content = self.generated_data['outline']
+        
+        try:
+            # 保存为Word文档
+            self.save_as_docx(docx_file_path, novel_name, outline_content)
+            # 保存为文本文件
+            self.save_as_txt(txt_file_path, novel_name, outline_content)
+            
+            self.show_info("文档保存成功", f"大纲已成功保存到data文件夹：\n{docx_file_path}\n{txt_file_path}")
+        except Exception as e:
+            self.show_error("文档保存失败", f"保存大纲文档时发生错误：{str(e)}")
+    
+    def save_as_docx(self, file_path, novel_name, outline_content):
+        """保存为Word文档"""
+        try:
+            from docx import Document
+            from docx.shared import Pt
+            from docx.enum.text import WD_ALIGN_PARAGRAPH
+            
+            # 创建文档
+            doc = Document()
+            
+            # 设置标题
+            title = doc.add_heading(f"《{novel_name}》小说大纲", level=1)
+            title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
+            # 添加作者信息
+            doc.add_paragraph(f"作者：{self.author_var.get().strip() or 'AI创作'}")
+            doc.add_paragraph(f"题材：{self.genre_var.get().strip() or '未分类'}")
+            doc.add_paragraph()
+            
+            # 添加大纲内容
+            doc.add_heading("📋 完整大纲", level=2)
+            
+            # 按段落添加大纲内容
+            paragraphs = outline_content.split('\n\n')
+            for para in paragraphs:
+                if para.strip():
+                    # 检查是否是标题行（包含数字或特殊标记）
+                    if any(char in para[:5] for char in ['1.', '2.', '3.', '4.', '5.', '、', '【', '】', '一', '二', '三', '四', '五']):
+                        doc.add_heading(para.strip(), level=3)
+                    else:
+                        p = doc.add_paragraph(para.strip())
+                        p.paragraph_format.first_line_indent = Pt(20)
+            
+            # 保存文档
+            doc.save(file_path)
+        except ImportError:
+            # 如果没有安装python-docx，保存为txt
+            self.save_as_txt(file_path.replace('.docx', '.txt'), novel_name, outline_content)
+            raise Exception("未安装python-docx库，已自动保存为文本文件。请安装python-docx库以支持Word文档格式。")
+    
+    def save_as_txt(self, file_path, novel_name, outline_content):
+        """保存为文本文件"""
+        content = f"《{novel_name}》小说大纲\n"
+        content += f"作者：{self.author_var.get().strip() or 'AI创作'}\n"
+        content += f"题材：{self.genre_var.get().strip() or '未分类'}\n"
+        content += "=" * 50 + "\n\n"
+        content += outline_content
+        
+        with open(file_path, 'w', encoding='utf-8') as f:
+            f.write(content)
     
     def show_existing_novels(self):
         """显示已有小说"""
