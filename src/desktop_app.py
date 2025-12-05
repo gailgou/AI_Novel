@@ -350,15 +350,14 @@ class NovelApp:
                 self.novel_tree.item(item, open=False)
     
     def create_novel(self):
-        """创建新小说"""
-        dialog = NovelCreateDialog(self.root, "创建新小说")
-        if dialog.result:
-            name, author, genre = dialog.result
-            if name:
-                self.manager.create_novel(name, author, genre)
-                self.load_novel_list()
-                self.show_info(f"小说 '{name}' 创建成功！")
-                self.update_current_novel_info()
+        """创建新小说 - 跳转到AI自动生成助手"""
+        # 关闭当前窗口
+        self.root.destroy()
+        
+        # 启动AI自动生成助手
+        from src.auto_generate_app_complete import AutoGenerateApp
+        app = AutoGenerateApp()
+        app.root.mainloop()
     
     def load_novel(self):
         """加载现有小说"""
@@ -377,14 +376,37 @@ class NovelApp:
     
     def on_double_click_novel(self, event):
         """双击小说列表项"""
-        item = self.novel_tree.selection()[0]
-        values = self.novel_tree.item(item, 'values')
-        novel_name = values[0]
-        self.manager.load_novel(novel_name)
-        self.update_current_novel_info()
-        self.load_chapter_list()
-        self.load_outline()
-        self.show_info(f"小说 '{novel_name}' 加载成功！")
+        try:
+            item = self.novel_tree.selection()[0]
+            values = self.novel_tree.item(item, 'values')
+            novel_name = values[0]
+            
+            print(f"[DEBUG] 双击加载小说: {novel_name}")
+            
+            # 加载小说
+            novel = self.manager.load_novel(novel_name)
+            if not novel:
+                self.show_error(f"加载失败", f"小说 '{novel_name}' 加载失败！")
+                return
+            
+            print(f"[DEBUG] 小说加载成功: {novel.name}")
+            
+            # 更新小说信息
+            self.update_current_novel_info()
+            print(f"[DEBUG] 小说信息更新成功")
+            
+            # 加载章节列表
+            self.load_chapter_list()
+            print(f"[DEBUG] 章节列表加载成功")
+            
+            # 加载大纲
+            self.load_outline()
+            print(f"[DEBUG] 大纲加载成功")
+            
+            self.show_info(f"小说 '{novel_name}' 加载成功！")
+        except Exception as e:
+            print(f"[DEBUG] 加载小说失败: {str(e)}")
+            self.show_error(f"加载失败", f"加载小说时发生错误: {str(e)}")
     
     def save_novel(self):
         """保存当前小说"""
@@ -429,12 +451,14 @@ class NovelApp:
             content += """{}""".format(outline.main_story)
             content += "\n\n📚 分卷剧情\n"
             for i, volume in enumerate(outline.volumes, 1):
-                content += f"\n第{i}卷: {volume['title']}\n"
-                content += """{}""".format(volume['summary'])
+                content += f"\n第{i}卷: {volume.title}\n"
+                content += """{}""".format(volume.summary)
             content += "\n\n👥 人物设定\n"
             for i, character in enumerate(outline.characters, 1):
-                content += f"\n{i}. {character['name']} - {character['role']}\n"
-                content += """{}""".format(character['description'])
+                content += f"\n{i}. {character.name}\n"
+                content += f"  描述: {character.description}\n"
+                content += f"  性格: {character.personality}\n"
+                content += f"  背景: {character.background}\n"
             
             self.outline_text.insert(1.0, content)
         
