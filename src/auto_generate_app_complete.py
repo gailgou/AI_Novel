@@ -373,8 +373,11 @@ class AutoGenerateApp:
                 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] 响应内容长度：{len(response)}字符")
                 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] API返回大纲内容：")
                 print(response)
+                print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] 解析大纲内容为Outline对象...")
+                # 解析AI响应为Outline对象
+                outline = Outline.parse_from_response(response)
                 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] 小说大纲生成完成，耗时：{time.time() - start_time:.2f}秒")
-                return response
+                return outline
             else:
                 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [WARNING] AI响应为空")
         except Exception as e:
@@ -513,17 +516,27 @@ class AutoGenerateApp:
         
         try:
             # 创建小说
-            self.manager.create_novel(novel_name, author, genre)
+            novel = self.manager.create_novel(novel_name, author, genre)
+            if not novel:
+                self.show_error("保存失败", "创建小说失败！")
+                return
             
             # 设置大纲
-            self.manager.set_outline(self.generated_data['outline'])
+            success = self.manager.set_outline(self.generated_data['outline'])
+            if not success:
+                self.show_error("保存失败", "设置小说大纲失败！")
+                return
             
             # 保存小说
             self.manager.save_current_novel()
             
+            # 保存大纲为txt文档
+            self.save_outline_to_text(novel_name, self.generated_data['outline'])
+            
             self.show_info("保存成功", f"小说《{novel_name}》已成功保存！\n\n" 
                           f"作者：{author}\n" 
                           f"题材：{genre or '未分类'}\n\n" 
+                          f"大纲已保存为txt文档！\n\n" 
                           f"接下来可以继续编写章节内容。")
             
             # 询问是否继续生成
@@ -535,6 +548,48 @@ class AutoGenerateApp:
                 import run_desktop_app
         except Exception as e:
             self.show_error("保存失败", f"保存过程中发生错误：{str(e)}")
+    
+    def save_outline_to_text(self, novel_name, outline):
+        """将大纲保存为txt文档"""
+        import os
+        
+        # 创建保存目录
+        save_dir = os.path.join(self.config.get_data_directory(), "outlines")
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
+        
+        # 构建文件名
+        filename = os.path.join(save_dir, f"{novel_name}_大纲.txt")
+        
+        # 生成文本内容
+        content = f"小说名称：{novel_name}\n\n"
+        content += f"主线剧情：{outline.main_story}\n\n"
+        
+        if outline.volumes:
+            content += "分卷剧情：\n"
+            for volume in outline.volumes:
+                content += f"第{volume.volume_num}卷：{volume.title}\n"
+                content += f"  简介：{volume.summary}\n\n"
+        
+        if outline.characters:
+            content += "人物设定：\n"
+            for character in outline.characters:
+                content += f"{character.name}\n"
+                content += f"  描述：{character.description}\n"
+                content += f"  性格：{character.personality}\n"
+                content += f"  背景：{character.background}\n\n"
+        
+        if outline.conflicts:
+            content += f"核心冲突：{outline.conflicts}\n\n"
+        
+        if outline.endings:
+            content += f"结局展望：{outline.endings}\n\n"
+        
+        # 保存到文件
+        with open(filename, 'w', encoding='utf-8') as f:
+            f.write(content)
+        
+        print(f"大纲已保存到：{filename}")
     
     def show_existing_novels(self):
         """显示已有小说"""
