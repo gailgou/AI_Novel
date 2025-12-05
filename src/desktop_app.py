@@ -307,9 +307,9 @@ class NovelApp:
         """显示错误消息"""
         messagebox.showerror("错误", message)
     
-    def show_info(self, message):
+    def show_info(self, title, message):
         """显示信息消息"""
-        messagebox.showinfo("信息", message)
+        messagebox.showinfo(title, message)
     
     def show_warning(self, message):
         """显示警告消息"""
@@ -351,20 +351,17 @@ class NovelApp:
     
     def create_novel(self):
         """创建新小说"""
-        dialog = NovelCreateDialog(self.root, "创建新小说")
-        if dialog.result:
-            name, author, genre = dialog.result
-            if name:
-                self.manager.create_novel(name, author, genre)
-                self.load_novel_list()
-                self.show_info(f"小说 '{name}' 创建成功！")
-                self.update_current_novel_info()
+        # 跳转到AI小说自动生成助手
+        self.root.destroy()
+        from src.auto_generate_app_complete import AutoGenerateApp
+        app = AutoGenerateApp()
+        app.run()
     
     def load_novel(self):
         """加载现有小说"""
         novels = self.manager.list_novels()
         if not novels:
-            self.show_info("没有找到小说，请先创建。")
+            self.show_info("信息", "没有找到小说，请先创建。")
             return
         
         novel_name = simpledialog.askstring("加载小说", "请输入小说名称:", parent=self.root)
@@ -373,18 +370,85 @@ class NovelApp:
             self.update_current_novel_info()
             self.load_chapter_list()
             self.load_outline()
-            self.show_info(f"小说 '{novel_name}' 加载成功！")
+            self.show_info("信息", f"小说 '{novel_name}' 加载成功！")
     
     def on_double_click_novel(self, event):
         """双击小说列表项"""
-        item = self.novel_tree.selection()[0]
-        values = self.novel_tree.item(item, 'values')
-        novel_name = values[0]
-        self.manager.load_novel(novel_name)
-        self.update_current_novel_info()
-        self.load_chapter_list()
-        self.load_outline()
-        self.show_info(f"小说 '{novel_name}' 加载成功！")
+        try:
+            item = self.novel_tree.selection()[0]
+            values = self.novel_tree.item(item, 'values')
+            novel_name = values[0]
+            
+            # 加载小说
+            novel = self.manager.load_novel(novel_name)
+            if novel:
+                self.update_current_novel_info()
+                self.load_chapter_list()
+                self.load_outline()
+                
+                # 打开小说详情页面
+                self.show_novel_detail_page(novel)
+        except Exception as e:
+            self.show_error(f"加载小说失败：{str(e)}")
+            
+    def show_novel_detail_page(self, novel):
+        """显示小说详情页面"""
+        # 创建新窗口
+        detail_window = tk.Toplevel(self.root)
+        detail_window.title(f"小说详情 - {novel.name}")
+        detail_window.geometry("800x600")
+        detail_window.minsize(600, 400)
+        
+        # 创建主容器
+        main_frame = ttk.Frame(detail_window, padding=10)
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        
+        # 小说基本信息
+        info_frame = ttk.LabelFrame(main_frame, text="小说基本信息", padding=10)
+        info_frame.pack(fill=tk.X, pady=5)
+        
+        info_text = f"小说名称：{novel.name}\n"
+        info_text += f"作者：{novel.author or '未设置'}\n"
+        info_text += f"题材：{novel.genre or '未设置'}\n"
+        info_text += f"章节数：{len(novel.chapters)}\n"
+        info_text += f"创建时间：{novel.created_at[:10] if novel.created_at else '未知'}\n"
+        info_text += f"更新时间：{novel.updated_at[:10] if novel.updated_at else '未知'}\n"
+        
+        info_label = ttk.Label(info_frame, text=info_text, justify=tk.LEFT)
+        info_label.pack(fill=tk.X)
+        
+        # 小说大纲
+        outline_frame = ttk.LabelFrame(main_frame, text="小说大纲", padding=10)
+        outline_frame.pack(fill=tk.BOTH, expand=True, pady=5)
+        
+        # 创建滚动文本框显示大纲
+        outline_text = scrolledtext.ScrolledText(outline_frame, wrap=tk.WORD, font=('Arial', 10))
+        outline_text.pack(fill=tk.BOTH, expand=True)
+        
+        # 填充大纲内容
+        if novel.outline:
+            outline_content = f"📖 小说名称：{novel.name}\n\n"
+            outline_content += f"📝 主线剧情：{novel.outline.main_story}\n\n"
+            outline_content += f"📚 分卷剧情：\n"
+            for i, volume in enumerate(novel.outline.volumes, 1):
+                outline_content += f"\n第{i}卷：{volume['title']}\n"
+                outline_content += f"  内容：{volume['summary']}\n"
+            outline_content += f"\n\n"
+            outline_content += f"👥 人物设定：\n"
+            for i, character in enumerate(novel.outline.characters, 1):
+                outline_content += f"\n{i}. {character['name']} - {character['role']}\n"
+                outline_content += f"  描述：{character['description']}\n"
+        else:
+            outline_content = "该小说尚未生成大纲"
+        
+        outline_text.insert(tk.END, outline_content)
+        
+        # 设置文本框为只读
+        outline_text.config(state=tk.DISABLED)
+        
+        # 关闭按钮
+        close_button = ttk.Button(main_frame, text="关闭", command=detail_window.destroy)
+        close_button.pack(side=tk.RIGHT, pady=5)
     
     def save_novel(self):
         """保存当前小说"""
@@ -394,7 +458,7 @@ class NovelApp:
         
         try:
             self.manager.save_current_novel()
-            self.show_info("小说保存成功！")
+            self.show_info("信息", "小说保存成功！")
             self.load_novel_list()
         except Exception as e:
             self.show_error(f"保存失败: {str(e)}")
@@ -465,7 +529,7 @@ class NovelApp:
                         self.manager.set_outline(outline)
                         self.load_outline()
                         self.update_status("大纲生成完成！")
-                        self.show_info("大纲生成成功！")
+                        self.show_info("信息", "大纲生成成功！")
                     else:
                         self.update_status("大纲生成失败！")
                         self.show_error("大纲生成失败，请重试。")
@@ -495,7 +559,7 @@ class NovelApp:
                         self.manager.set_outline(new_outline)
                         self.load_outline()
                         self.update_status("大纲修改完成！")
-                        self.show_info("大纲修改成功！")
+                        self.show_info("信息", "大纲修改成功！")
                     else:
                         self.update_status("大纲修改失败！")
                         self.show_error("大纲修改失败，请重试。")
@@ -531,7 +595,7 @@ class NovelApp:
                         self.manager.set_outline(new_outline)
                         self.load_outline()
                         self.update_status("大纲重新生成完成！")
-                        self.show_info("大纲重新生成成功！")
+                        self.show_info("信息", "大纲重新生成成功！")
                     else:
                         self.update_status("大纲重新生成失败！")
                         self.show_error("大纲重新生成失败，请重试。")
@@ -580,11 +644,11 @@ class NovelApp:
         if not self.outline_edit_mode:
             self.outline_text.config(state=tk.NORMAL)
             self.outline_edit_mode = True
-            self.show_info("大纲编辑模式已开启，可以直接修改内容。")
+            self.show_info("信息", "大纲编辑模式已开启，可以直接修改内容。")
         else:
             self.outline_text.config(state=tk.DISABLED)
             self.outline_edit_mode = False
-            self.show_info("大纲编辑模式已关闭。")
+            self.show_info("信息", "大纲编辑模式已关闭。")
     
     def save_outline_edits(self):
         """保存大纲修改"""
@@ -603,7 +667,7 @@ class NovelApp:
                 self.manager.set_outline(outline)
                 self.outline_text.config(state=tk.DISABLED)
                 self.outline_edit_mode = False
-                self.show_info("大纲修改已保存！")
+                self.show_info("信息", "大纲修改已保存！")
             else:
                 self.show_error("大纲格式错误，请检查内容。")
         except Exception as e:
@@ -686,7 +750,7 @@ class NovelApp:
                     self.manager.save_current_novel()
                     self.load_chapter_list()
                     self.update_status("章节列表生成完成！")
-                    self.show_info(f"章节列表生成成功！共生成{len(chapters)}章。")
+                    self.show_info("信息", f"章节列表生成成功！共生成{len(chapters)}章。")
                 else:
                     self.update_status("章节列表生成失败！")
                     self.show_error("章节列表生成失败，请重试。")
@@ -735,7 +799,7 @@ class NovelApp:
                 
                 self.manager.save_current_novel()
                 self.load_chapter_list()
-                self.show_info(f"章节 {chapter_num} 创建成功！")
+                self.show_info("信息", f"章节 {chapter_num} 创建成功！")
                 self.load_chapter_edit(chapter)
             except Exception as e:
                 self.show_error(f"创建章节失败: {str(e)}")
@@ -783,7 +847,7 @@ class NovelApp:
                     self.load_chapter_list()
                     self.load_chapter_edit(chapter)
                     self.update_status("章节内容生成完成！")
-                    self.show_info(f"章节 {chapter_num} 内容生成成功！")
+                    self.show_info("信息", f"章节 {chapter_num} 内容生成成功！")
                 else:
                     self.update_status("章节内容生成失败！")
                     self.show_error("章节内容生成失败，请重试。")
@@ -837,7 +901,7 @@ class NovelApp:
                         self.manager.save_current_novel()
                         self.load_chapter_edit(chapter)
                         self.update_status("章节续写完成！")
-                        self.show_info(f"章节 {chapter_num} 续写成功！")
+                        self.show_info("信息", f"章节 {chapter_num} 续写成功！")
                     else:
                         self.update_status("已取消续写")
                 else:
@@ -890,7 +954,7 @@ class NovelApp:
         try:
             self.manager.save_current_novel()
             self.load_chapter_list()
-            self.show_info("章节保存成功！")
+            self.show_info("信息", "章节保存成功！")
         except Exception as e:
             self.show_error(f"保存章节失败: {str(e)}")
     
@@ -904,7 +968,7 @@ class NovelApp:
             chapter = self.manager.get_chapter(chapter_num)
             if chapter:
                 self.load_chapter_edit(chapter)
-                self.show_info("章节内容已刷新！")
+                self.show_info("信息", "章节内容已刷新！")
         except:
             pass
     
@@ -914,7 +978,7 @@ class NovelApp:
         if content:
             self.root.clipboard_clear()
             self.root.clipboard_append(content)
-            self.show_info("章节内容已复制到剪贴板！")
+            self.show_info("信息", "章节内容已复制到剪贴板！")
         else:
             self.show_warning("没有内容可复制！")
     
@@ -923,7 +987,7 @@ class NovelApp:
         try:
             self.manager.initialize_model(model_name)
             self.update_current_novel_info()
-            self.show_info(f"已切换到{model_name}模型！")
+            self.show_info("信息", f"已切换到{model_name}模型！")
         except Exception as e:
             self.show_error(f"切换模型失败: {str(e)}")
     
