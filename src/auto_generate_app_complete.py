@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox, scrolledtext, font
 import os
 import sys
 import threading
+import time
 from typing import Optional, List
 
 # 添加项目根目录到Python路径
@@ -521,9 +522,13 @@ class AutoGenerateApp:
             # 保存小说
             self.manager.save_current_novel()
             
+            # 将大纲保存为txt文档
+            self.save_outline_to_txt(novel_name)
+            
             self.show_info("保存成功", f"小说《{novel_name}》已成功保存！\n\n" 
                           f"作者：{author}\n" 
-                          f"题材：{genre or '未分类'}\n\n" 
+                          f"题材：{genre or '未分类'}\n" 
+                          f"大纲已保存为：{novel_name}_大纲.txt\n\n" 
                           f"接下来可以继续编写章节内容。")
             
             # 询问是否继续生成
@@ -535,6 +540,31 @@ class AutoGenerateApp:
                 import run_desktop_app
         except Exception as e:
             self.show_error("保存失败", f"保存过程中发生错误：{str(e)}")
+            
+    def save_outline_to_txt(self, novel_name):
+        """将大纲保存为txt文档"""
+        outline_content = self.generated_data['outline']
+        
+        # 构建完整的大纲内容
+        content = f"📖 小说名称：{novel_name}\n"
+        content += f"✍️ 作者：{self.author_var.get().strip() or 'AI创作'}\n"
+        content += f"🏷️ 题材：{self.genre_var.get().strip() or '未分类'}\n"
+        content += "\n📋 完整大纲\n"
+        content += "=" * 50 + "\n"
+        content += outline_content + "\n"
+        
+        # 保存到data目录
+        data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
+        if not os.path.exists(data_dir):
+            os.makedirs(data_dir)
+        
+        filename = f"{novel_name}_大纲.txt"
+        filepath = os.path.join(data_dir, filename)
+        
+        with open(filepath, 'w', encoding='utf-8') as f:
+            f.write(content)
+        
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] 大纲已保存到：{filepath}")
     
     def show_existing_novels(self):
         """显示已有小说"""
