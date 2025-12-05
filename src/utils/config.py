@@ -73,7 +73,14 @@ class Config:
     
     def get_data_directory(self) -> str:
         """获取数据存储目录"""
-        return self.get("data.directory", "data")
+        data_dir = self.get("data.directory", "data")
+        # 如果是相对路径，转换为相对于项目根目录的绝对路径
+        if not os.path.isabs(data_dir):
+            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            data_dir = os.path.join(project_root, data_dir)
+        # 确保数据目录存在
+        os.makedirs(data_dir, exist_ok=True)
+        return data_dir
     
     def is_configured(self, model_name: str) -> bool:
         """检查模型是否已配置"""
