@@ -100,8 +100,18 @@ class AutoGenerateApp:
         self.ref_works_text = scrolledtext.ScrolledText(input_frame, wrap=tk.WORD, 
                                                         height=4, font=self.normal_font)
         self.ref_works_text.pack(fill=tk.X, pady=5)
-        self.ref_works_text.insert(1.0, "例如：《红楼梦》,《三体》,《百年孤独》")
+        self.ref_works_text.insert(1.0, "鬼灭之刃")
         self.ref_works_text.bind('<FocusIn>', self.on_ref_works_focus)
+        
+        # 关键角色个数
+        character_count_label = ttk.Label(input_frame, text="👥 关键角色个数:", 
+                              font=self.bold_font)
+        character_count_label.pack(anchor=tk.W, pady=(15, 5))
+        self.character_count_var = tk.StringVar(value="4")
+        character_count_spin = ttk.Spinbox(input_frame, from_=1, to=20, 
+                                   textvariable=self.character_count_var, width=10,
+                                   font=self.normal_font)
+        character_count_spin.pack(anchor=tk.W, pady=5)
         
         # 额外提示
         extra_label = ttk.Label(input_frame, text="💡 可以补充风格或主题（例如：科幻悬疑，现实主义）:", 
@@ -249,10 +259,26 @@ class AutoGenerateApp:
                 
                 if outline:
                     print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] 准备保存生成结果...")
+                    
+                    # 自动生成角色人物志
+                    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [INFO] ---------------- 步骤3：自动生成角色人物志 ----------------")
+                    try:
+                        # 获取角色个数
+                        character_count = int(self.character_count_var.get())
+                    except:
+                        character_count = 4
+                    
+                    character_prompt = f"请为小说《{best_name}》生成{character_count}个主要角色的详细设定，包括："
+                    character_prompt += "姓名、性格、背景、外貌特征、能力/特长等信息。\n"
+                    character_prompt += "请用清晰的格式输出每个角色的信息。"
+                    
+                    characters = self.manager.outline_manager.model.generate(character_prompt)
+                    
                     self.generated_data = {
                         'name': best_name,
                         'all_names': novel_names,
                         'outline': outline,
+                        'characters': characters,
                         'reference_works': ref_works,
                         'extra_info': extra_info
                     }
@@ -469,19 +495,43 @@ class AutoGenerateApp:
         ttk.Button(button_frame, text="🔄 重新生成", 
                   command=self.create_initial_view).pack(side=tk.LEFT, fill=tk.X, expand=True)
         
-        # 右半部分：大纲预览
+        # 右半部分：大纲和角色人物志预览
         right_frame = ttk.Frame(content_frame)
         right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         
-        outline_frame = ttk.LabelFrame(right_frame, text="📋 完整大纲预览", padding=15)
-        outline_frame.pack(fill=tk.BOTH, expand=True)
+        # 标签页控件
+        notebook = ttk.Notebook(right_frame)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        
+        # 大纲标签页
+        outline_frame = ttk.Frame(notebook)
+        notebook.add(outline_frame, text="📋 完整大纲")
         
         self.outline_preview = scrolledtext.ScrolledText(outline_frame, wrap=tk.WORD, 
                                                          font=self.normal_font)
-        self.outline_preview.pack(fill=tk.BOTH, expand=True)
+        self.outline_preview.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
         
-        # 填充大纲内容
+        # 角色人物志标签页
+        character_frame = ttk.Frame(notebook)
+        notebook.add(character_frame, text="👥 角色人物志")
+        
+        self.character_preview = scrolledtext.ScrolledText(character_frame, wrap=tk.WORD, 
+                                                           font=self.normal_font)
+        self.character_preview.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        # 填充内容
         self.fill_outline_preview()
+        self.fill_character_preview()
+        
+        # 重新生成按钮
+        regenerate_frame = ttk.Frame(right_frame)
+        regenerate_frame.pack(fill=tk.X, pady=10)
+        
+        ttk.Button(regenerate_frame, text="🔄 重新生成大纲", 
+                  command=self.regenerate_outline).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(5, 2))
+        
+        ttk.Button(regenerate_frame, text="🔄 重新生成角色", 
+                  command=self.regenerate_characters).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(2, 5))
     
     def on_custom_name_change(self, event):
         """自定义名称变化时更新选中名称"""
@@ -494,12 +544,107 @@ class AutoGenerateApp:
         outline_content = self.generated_data['outline']
         content = f"📖 小说：{self.generated_data['name']}\n\n"
         content += "📋 完整大纲\n"
-        content += """----------------------------------------"""
+        content += "----------------------------------------"
         content += f"\n{outline_content}\n"
         
         self.outline_preview.delete(1.0, tk.END)
         self.outline_preview.insert(1.0, content)
         self.outline_preview.config(state=tk.DISABLED)
+    
+    def fill_character_preview(self):
+        """填充角色人物志预览内容"""
+        # 检查是否已有生成的角色信息
+        if 'characters' in self.generated_data and self.generated_data['characters']:
+            content = self.generated_data['characters']
+        else:
+            # 默认占位内容
+            content = "👥 角色人物志\n"
+            content += "----------------------------------------\n"
+            content += "角色信息将在这里展示...\n"
+            content += "\n您可以点击'重新生成角色'按钮来生成详细的角色设定。\n"
+        
+        self.character_preview.delete(1.0, tk.END)
+        self.character_preview.insert(1.0, content)
+        self.character_preview.config(state=tk.DISABLED)
+    
+    def regenerate_outline(self):
+        """重新生成大纲"""
+        novel_name = self.selected_name_var.get().strip()
+        if not novel_name:
+            self.show_error("错误", "请先选择或输入小说名称！")
+            return
+        
+        ref_works = self.generated_data['reference_works']
+        extra_info = self.generated_data['extra_info']
+        custom_prompt = ""
+        
+        print(f"[DEBUG] 开始重新生成大纲，小说名称: {novel_name}")
+        print(f"[DEBUG] 参考作品: {ref_works}")
+        print(f"[DEBUG] 额外信息: {extra_info}")
+        
+        def run_regenerate():
+            try:
+                print("[DEBUG] 调用 generate_novel_outline 方法...")
+                outline = self.generate_novel_outline(novel_name, ref_works, extra_info, custom_prompt)
+                print(f"[DEBUG] 大纲生成完成，结果长度: {len(outline) if outline else 0}")
+                print(f"[DEBUG] 大纲内容预览: {outline[:200]}..." if outline else "[DEBUG] 大纲生成失败")
+                
+                if outline:
+                    self.generated_data['outline'] = outline
+                    print("[DEBUG] 大纲已保存到 generated_data")
+                    self.fill_outline_preview()
+                    print("[DEBUG] 大纲预览已更新")
+                    self.show_info("成功", "大纲已重新生成！")
+                else:
+                    self.show_error("失败", "大纲生成失败，请重试！")
+            except Exception as e:
+                print(f"[ERROR] 重新生成大纲时发生错误: {str(e)}")
+                self.show_error("错误", f"重新生成大纲时发生错误：{str(e)}")
+        
+        threading.Thread(target=run_regenerate, daemon=True).start()
+    
+    def regenerate_characters(self):
+        """重新生成角色人物志"""
+        novel_name = self.selected_name_var.get().strip()
+        if not novel_name:
+            self.show_error("错误", "请先选择或输入小说名称！")
+            return
+        
+        # 获取角色个数
+        try:
+            character_count = int(self.character_count_var.get())
+        except:
+            character_count = 4
+        
+        print(f"[DEBUG] 开始重新生成角色人物志，小说名称: {novel_name}")
+        print(f"[DEBUG] 角色个数: {character_count}")
+        
+        def run_regenerate():
+            try:
+                # 生成角色信息的提示词
+                prompt = f"请为小说《{novel_name}》生成{character_count}个主要角色的详细设定，包括："
+                prompt += "姓名、性格、背景、外貌特征、能力/特长等信息。\n"
+                prompt += "请用清晰的格式输出每个角色的信息。"
+                
+                print(f"[DEBUG] 角色生成提示词: {prompt}")
+                response = self.manager.outline_manager.model.generate(prompt)
+                print(f"[DEBUG] API 返回的角色人物志: {response}")
+                
+                if response:
+                    # 保存到 generated_data
+                    self.generated_data['characters'] = response
+                    print("[DEBUG] 角色人物志已保存到 generated_data")
+                    # 更新角色预览
+                    self.fill_character_preview()
+                    print("[DEBUG] 角色预览已更新")
+                    self.show_info("成功", "角色人物志已重新生成！")
+                else:
+                    self.show_error("失败", "角色人物志生成失败，请重试！")
+            except Exception as e:
+                print(f"[ERROR] 重新生成角色时发生错误: {str(e)}")
+                self.show_error("错误", f"重新生成角色时发生错误：{str(e)}")
+        
+        threading.Thread(target=run_regenerate, daemon=True).start()
     
     def save_generated_novel(self):
         """保存生成的小说"""
@@ -512,6 +657,11 @@ class AutoGenerateApp:
             return
         
         try:
+            # 创建 data 文件夹（如果不存在）
+            import os
+            data_dir = os.path.join(os.getcwd(), 'data')
+            os.makedirs(data_dir, exist_ok=True)
+            
             # 创建小说
             self.manager.create_novel(novel_name, author, genre)
             
@@ -521,9 +671,24 @@ class AutoGenerateApp:
             # 保存小说
             self.manager.save_current_novel()
             
+            # 保存大纲文件到 data 文件夹
+            outline_path = os.path.join(data_dir, f"{novel_name}_大纲.txt")
+            with open(outline_path, 'w', encoding='utf-8') as f:
+                f.write(self.generated_data['outline'])
+            
+            # 保存角色人物志文件到 data 文件夹
+            character_path = os.path.join(data_dir, f"{novel_name}_角色人物志.txt")
+            with open(character_path, 'w', encoding='utf-8') as f:
+                # 从 generated_data 中获取角色信息
+                if 'characters' in self.generated_data and self.generated_data['characters']:
+                    f.write(self.generated_data['characters'])
+                else:
+                    f.write("角色人物志待生成")
+            
             self.show_info("保存成功", f"小说《{novel_name}》已成功保存！\n\n" 
                           f"作者：{author}\n" 
                           f"题材：{genre or '未分类'}\n\n" 
+                          f"大纲和角色人物志已保存到 data 文件夹\n\n" 
                           f"接下来可以继续编写章节内容。")
             
             # 询问是否继续生成

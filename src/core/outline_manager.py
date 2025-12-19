@@ -72,6 +72,57 @@ class OutlineManager:
         
         return None
     
+    def generate_character_profiles(self, novel_name: str, character_count: int = 4, 
+                                   reference_works: Optional[List[str]] = None, 
+                                   style_keywords: Optional[List[str]] = None) -> Optional[List[Character]]:
+        """
+        生成角色人物志
+        
+        Args:
+            novel_name: 小说名称
+            character_count: 角色个数
+            reference_works: 参考作品列表
+            style_keywords: 风格关键词列表
+            
+        Returns:
+            角色列表，失败时返回None
+        """
+        prompt = f"请为小说《{novel_name}》生成{character_count}个关键角色的详细人物志。\n"
+        
+        # 创新性和避免抄袭要求
+        prompt += "\n\n【重要要求】："
+        prompt += "1. 高度创新性：在参考基础上进行大幅度创新，避免与参考作品过于相似"
+        prompt += "2. 原创性：创建全新的人物、情节设定和独特的叙事角度，避免任何形式的抄袭"
+        prompt += "3. 独特性：在角色设定上体现与众不同的创意"
+        
+        if reference_works:
+            prompt += f"\n\n【参考作品启发】：{', '.join(reference_works)}。请从这些作品中汲取灵感，但要创作出完全不同的角色。"
+        
+        if style_keywords:
+            prompt += f"\n\n【风格要求】：{', '.join(style_keywords)}。"
+        
+        prompt += f"\n\n【每个角色必须包括以下详细内容】：\n"
+        prompt += "1. 姓名：独特有辨识度的名字\n"
+        prompt += "2. 性格特点：3-5个具体的性格描述，包括优点和缺点\n"
+        prompt += "3. 背景故事：150-200字的详细背景\n"
+        prompt += "4. 角色目标：该角色在故事中的主要追求\n"
+        prompt += "5. 成长弧线：角色在故事中的变化和成长\n"
+        
+        prompt += "\n【输出格式严格要求】：\n"
+        prompt += "姓名：XXX\n"
+        prompt += "性格：特点1，特点2，特点3，特点4\n"
+        prompt += "背景：详细背景故事...\n"
+        prompt += "目标：角色的主要追求...\n"
+        prompt += "成长：角色的成长变化...\n\n"
+        prompt += f"（以此类推，共{character_count}个角色）"
+        
+        response = self.model.generate(prompt)
+        
+        if response:
+            return self._parse_characters(response)
+        
+        return None
+    
     def _build_generate_prompt(self, novel_name: str, reference_works: Optional[List[str]], 
                               style_keywords: Optional[List[str]]) -> str:
         """构建生成大纲的提示词"""
